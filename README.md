@@ -1,41 +1,69 @@
-# OpenDataPhilly Database Backups
+# OpenDataPhilly Explorer and Backups
 
-This repository creates a monthly SQLite backup of selected
-[OpenDataPhilly](https://opendataphilly.org/) datasets and publishes it as a
-dated GitHub release.
+Explore live Philadelphia public records and dated backups in the Explorer.
+The monthly backup workflow publishes a SQLite database as a
+[GitHub release](https://github.com/whoownsphilly/odp-data-backup/releases).
 
+| Dataset | Explorer sources | Backup coverage |
+| --- | --- | --- |
+| Properties | Live and backups | Property assessments |
+| Rental licenses | Live and backups | Rental records in `business_licenses` |
+| L&I violations | Live and backups | Violations since January 2020 |
+| Deed transfers | Live and backups | Deed, sheriff, condemnation, and land bank records |
+| 311 requests | Live | |
+
+Use the dataset and source pickers to switch between live CARTO data and a
+dated database. The map plots the current page of records with coordinates.
+The table includes every result on that page. Links can include the dataset,
+snapshot, filters, and results view.
+
+The **SQL explorer** runs PostgreSQL queries against live CARTO in the browser
+and read-only SQLite queries against a selected backup on the server. Use
+the preview, count, and map examples to get started. The SQL table displays
+up to 500 results. Queries with latitude and longitude columns can also be
+plotted. SQLite queries can join the backed-up tables in the same release.
+
+## Run the Explorer
+
+Use Node.js 24.10 or later.
+
+```bash
+cd explorer
+npm ci
+npm run dev
+```
+
+Open the local URL printed by Next.js. For a production build, run
+`npm run build` and `npm start` in `explorer/`.
+
+The Explorer needs a long-running Node.js server with access to CARTO and the
+public GitHub releases. On first use, it downloads the selected release to
+`explorer/.snapshots/` and reuses that file for later queries. The browser only
+receives result rows. Point `ODP_SNAPSHOT_DIR` to a writable persistent volume
+on a hosted server. Allow space for the releases you want to cache, with
+headroom for a download in progress. Each release is roughly 1–2 GB. You can
+remove cached databases to reclaim space. The Explorer downloads them again
+when requested.
+
+To use an existing, locally downloaded release, set `ODP_SNAPSHOT_FILE` to its
+absolute path and `ODP_SNAPSHOT_TAG` to its full GitHub release tag. The
+Explorer checks the file size and SQLite header against the selected release.
+
+## Run the backups
+
+The [backup workflow](.github/workflows/main.yml) downloads the datasets,
+creates indexes, verifies SQLite integrity, and publishes `open_data_philly.db`.
 The generic downloading code lives in
 [phillycivic/open-data-philly-downloader](https://github.com/phillycivic/open-data-philly-downloader).
-This repository contains only the backup configuration and release workflow.
 
-## Included datasets
-
-- `opa_properties_public`, split by ZIP code
-- rental records from `business_licenses`, split by year
-- `violations` since 2020, split by year
-- deed records from `rtt_summary`, split by year
-
-The workflow pins the downloader to an exact PyPI version for reproducible runs.
-It writes into `open_data_philly.next.db`, creates useful indexes, verifies the
-database with SQLite's integrity checker, and only then publishes it as
-`open_data_philly.db`.
-
-## Run locally
-
-Install the pinned downloader dependency:
+To use the downloader locally, install the dependency from the lockfile and
+run a command, for example:
 
 ```bash
-uv sync
+uv sync --locked
+uv run odp-download table --table rtt_summary --db-filepath open_data_philly.db
 ```
 
-Then run any of the commands used in `.github/workflows/main.yml`, for example:
-
-```bash
-uv run odp-download table \
-  --table rtt_summary \
-  --db-filepath open_data_philly.db
-```
-
-The shared downloader supports whole-table downloads, column and date splits,
-pagination, retries, optional CSV output, SQLite indexes, and Carto SQL filters.
-Run `uv run odp-download --help` for the complete command list.
+The downloader supports full tables, column and date splits, pagination,
+retries, optional CSV outputs, SQLite indexes, and CARTO SQL filters. Run
+`uv run odp-download --help` for details.
